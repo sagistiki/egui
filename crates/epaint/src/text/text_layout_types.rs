@@ -958,6 +958,13 @@ impl Glyph {
     pub fn is_rtl(&self) -> bool {
         self.bidi_level % 2 == 1
     }
+
+    /// A glyph of a right-to-left run that takes no room of its own:
+    /// a mark standing on the letter before it (Hebrew niqqud, Arabic harakat).
+    #[inline]
+    pub fn is_rtl_mark(&self) -> bool {
+        self.is_rtl() && self.advance_width <= 0.0
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -985,6 +992,9 @@ impl Row {
     pub fn char_at(&self, desired_x: f32) -> CharIndex {
         let mut nearest: Option<(f32, usize)> = None;
         for (i, glyph) in self.glyphs.iter().enumerate() {
+            if glyph.is_rtl_mark() {
+                continue; // A click lands on a letter, not on a mark standing on it.
+            }
             let rect = glyph.logical_rect();
             let distance = (rect.min.x - desired_x)
                 .max(desired_x - rect.max.x)
@@ -1001,7 +1011,12 @@ impl Row {
         if past_center == glyph.is_rtl() {
             CharIndex(i)
         } else {
-            CharIndex(i + 1)
+            // After the letter and the marks that stand on it:
+            let marks = self.glyphs[i + 1..]
+                .iter()
+                .take_while(|g| g.is_rtl_mark())
+                .count();
+            CharIndex(i + 1 + marks)
         }
     }
 
@@ -1011,6 +1026,13 @@ impl Row {
     /// For a right-to-left glyph "before" is its right edge.
     pub fn x_offset(&self, column: CharIndex) -> f32 {
         match self.glyphs.get(column.0) {
+            // A cursor before a mark stands where its letter ends, not at the mark's own place
+            // (which is anywhere inside the letter):
+            Some(glyph) if glyph.is_rtl_mark() => self.glyphs[..column.0]
+                .iter()
+                .rev()
+                .find(|g| !g.is_rtl_mark())
+                .map_or(glyph.pos.x, |letter| letter.pos.x),
             Some(glyph) if glyph.is_rtl() => glyph.max_x(),
             Some(glyph) => glyph.pos.x,
             None => match self.glyphs.last() {
