@@ -409,6 +409,7 @@ fn emit_cluster_glyphs(
     } = *shaped;
     let px_scale = face_metrics.px_scale_factor;
     let mut emitted = 0;
+    let first_glyph = paragraph.glyphs.len();
 
     for idx in glyph_range.clone() {
         let first_in_cluster = idx == glyph_range.start;
@@ -517,6 +518,16 @@ fn emit_cluster_glyphs(
         };
         paragraph.glyphs.push(glyph);
         emitted += 1;
+    }
+
+    // A right-to-left shaper puts a cluster's marks before its base. Put the base first,
+    // so it carries the cluster's first char and the marks move with it in
+    // `reorder_row_visually`. Positions are already final, so only the order changes.
+    if run.bidi_level % 2 == 1
+        && let Some(cluster) = paragraph.glyphs.get_mut(first_glyph..)
+        && let Some(base) = cluster.iter().position(|glyph| 0.0 < glyph.advance_width)
+    {
+        cluster.rotate_left(base);
     }
 
     emitted

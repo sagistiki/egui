@@ -1015,6 +1015,8 @@ impl Row {
             Some(glyph) => glyph.pos.x,
             None => match self.glyphs.last() {
                 Some(last) if last.is_rtl() => last.pos.x,
+                // A right-to-left row can end in left-to-right text, placed anywhere on it:
+                Some(last) if self.glyphs.iter().any(Glyph::is_rtl) => last.max_x(),
                 _ => self.size.x,
             },
         }
